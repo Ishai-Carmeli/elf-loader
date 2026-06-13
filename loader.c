@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/mman.h>
@@ -37,7 +38,7 @@ int foreach_phdr(void *map_start, void (*func)(Elf32_Phdr *, int), int arg) {
 
     int i;
     for (i = 0; i < ehdr->e_phnum; i++) {
-        func(phdr + i, i);
+        func(phdr + i, arg);
     }
 
     return ehdr->e_phnum;
@@ -76,6 +77,25 @@ void print_loadable_phdr(Elf32_Phdr *phdr, int arg) {
     printf("  map: 0x%x\n", map);
 }
 
+void load_phdr(Elf32_Phdr *phdr, int fd) {
+    if (phdr->p_type != PT_LOAD) return;
+
+    print_loadable_phdr(phdr, fd);
+
+    unsigned int vaddr = phdr->p_vaddr & 0xfffff000;
+    unsigned int offset = phdr->p_offset & 0xfffff000;
+    unsigned int padding = phdr->p_vaddr & 0xfff;
+
+    int prot = 0;
+    if (phdr->p_flags & PF_R) prot = prot | PROT_READ;
+    if (phdr->p_flags & PF_W) prot = prot | PROT_WRITE;
+    if (phdr->p_flags & PF_X) prot = prot | PROT_EXEC;
+
+    void *map = mmap((void *)vaddr, phdr->p_memsz + padding,
+                     prot, MAP_PRIVATE | MAP_FIXED, fd, offset);
+    if (map == MAP_FAILED) { perror("mmap load_phdr"); exit(1); }
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(stderr, "Usage: %s <elf-file>\n", argv[0]);
@@ -92,7 +112,7 @@ int main(int argc, char **argv) {
     if (map_start == MAP_FAILED) { perror("mmap"); close(fd); return 1; }
 
     printf("Type Offset VirtAddr PhysAddr FileSiz MemSiz Flg Align\n");
-    foreach_phdr(map_start, print_loadable_phdr, 0);
+    foreach_phdr(map_start, load_phdr, fd);
 
     munmap(map_start, size);
     close(fd);
