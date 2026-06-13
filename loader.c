@@ -5,6 +5,8 @@
 #include <sys/mman.h>
 #include <elf.h>
 
+extern int startup(int argc, char **argv, void (*start)());
+
 // Strings taken from the system's elf.h file at line 717 - 738
 const char *phdr_type_name(Elf32_Word type) {
     switch (type) {
@@ -97,7 +99,7 @@ void load_phdr(Elf32_Phdr *phdr, int fd) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
+    if (argc < 2) {
         fprintf(stderr, "Usage: %s <elf-file>\n", argv[0]);
         return 1;
     }
@@ -113,6 +115,9 @@ int main(int argc, char **argv) {
 
     printf("Type Offset VirtAddr PhysAddr FileSiz MemSiz Flg Align\n");
     foreach_phdr(map_start, load_phdr, fd);
+
+    Elf32_Ehdr *ehdr = (Elf32_Ehdr *) map_start;
+    startup(argc - 1, argv + 1, (void (*)()) ehdr->e_entry);
 
     munmap(map_start, size);
     close(fd);
