@@ -61,6 +61,21 @@ void print_phdr_info(Elf32_Phdr *phdr, int arg) {
            phdr->p_filesz, phdr->p_memsz, flags, phdr->p_align);
 }
 
+void print_loadable_phdr(Elf32_Phdr *phdr, int arg) {
+    print_phdr_info(phdr, arg);
+    if (phdr->p_type != PT_LOAD) return;
+
+    int prot = 0;
+    if (phdr->p_flags & PF_R) prot = prot | PROT_READ;
+    if (phdr->p_flags & PF_W) prot = prot | PROT_WRITE;
+    if (phdr->p_flags & PF_X) prot = prot | PROT_EXEC;
+
+    int map = MAP_PRIVATE | MAP_FIXED;
+
+    printf("  prot: 0x%x\n", prot);
+    printf("  map: 0x%x\n", map);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) {
         fprintf(stderr, "Usage: %s <elf-file>\n", argv[0]);
@@ -77,7 +92,7 @@ int main(int argc, char **argv) {
     if (map_start == MAP_FAILED) { perror("mmap"); close(fd); return 1; }
 
     printf("Type Offset VirtAddr PhysAddr FileSiz MemSiz Flg Align\n");
-    foreach_phdr(map_start, print_phdr_info, 0);
+    foreach_phdr(map_start, print_loadable_phdr, 0);
 
     munmap(map_start, size);
     close(fd);
